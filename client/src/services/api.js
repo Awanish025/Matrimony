@@ -1,9 +1,10 @@
 import axios from 'axios';
 
 export const TOKEN_STORAGE_KEY = 'pm_auth_token';
+const API_ORIGIN = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '');
 
 export const api = axios.create({
-  baseURL: '/api/v1',
+  baseURL: API_ORIGIN ? `${API_ORIGIN}/api/v1` : '/api/v1',
   timeout: 15000,
   headers: {
     'Content-Type': 'application/json',

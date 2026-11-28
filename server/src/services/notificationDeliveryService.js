@@ -41,16 +41,81 @@ export async function sendEmail({ to, subject, text, html }) {
 }
 
 export async function sendSmsOtp({ mobile, otp }) {
-  if (env.smsProvider === 'console' || !env.smsApiKey) {
+  const provider = (env.smsProvider || 'console').toLowerCase();
+
+  if (provider === 'console' || !env.smsApiKey) {
     if (env.nodeEnv !== 'test') {
-      console.log(`[SMS:${env.smsProvider}] To: ${mobile} | OTP: ${otp}`);
+      console.log(`[SMS:${provider}] To: ${mobile} | OTP: ${otp}`);
     }
     return { delivered: true, mode: 'console' };
   }
 
-  // Hook for external SMS gateway (MSG91 / Twilio) when SMS_API_KEY is configured
-  console.log(`[SMS:${env.smsProvider}] Dispatched OTP via configured gateway to ${mobile}`);
-  return { delivered: true, mode: env.smsProvider };
+  if (provider === 'fast2sms') {
+    const cleanNumber = String(mobile).replace(/\D/g, '').slice(-10);
+    const resp = await fetch('https://www.fast2sms.com/dev/bulkV2', {
+      method: 'POST',
+      headers: {
+        authorization: env.smsApiKey,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        route: 'otp',
+        variables_values: otp,
+        numbers: cleanNumber,
+      }),
+    });
+    if (!resp.ok) {
+      throw new Error(`Fast2SMS delivery failed (${resp.status})`);
+    }
+    return { delivered: true, mode: 'fast2sms' };
+  }
+
+  if (provider === 'twilio' && env.smsAccountSid && env.smsFrom) {
+    const authHeader = Buffer.from(`${env.smsAccountSid}:${env.smsApiKey}`).toString('base64');
+    const body = new URLSearchParams({
+      To: mobile,
+      From: env.smsFrom,
+      Body: `Your Patel Matrimony verification OTP is ${otp}. Valid for 10 minutes.`,
+    });
+    const resp = await fetch(
+      `https://api.twilio.com/2010-04-01/Accounts/${env.smsAccountSid}/Messages.json`,
+      {
+        method: 'POST',
+        headers: {
+          Authorization: `Basic ${authHeader}`,
+          'Content-Type': 'application/x-www-form-urlencoded',
+        },
+        body,
+      }
+    );
+    if (!resp.ok) {
+      throw new Error(`Twilio SMS delivery failed (${resp.status})`);
+    }
+    return { delivered: true, mode: 'twilio' };
+  }
+
+  if (provider === 'msg91' && env.smsTemplateId) {
+    const cleanNumber = String(mobile).replace(/\D/g, '');
+    const resp = await fetch('https://control.msg91.com/api/v5/otp', {
+      method: 'POST',
+      headers: {
+        authkey: env.smsApiKey,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        template_id: env.smsTemplateId,
+        mobile: cleanNumber,
+        otp,
+      }),
+    });
+    if (!resp.ok) {
+      throw new Error(`MSG91 SMS delivery failed (${resp.status})`);
+    }
+    return { delivered: true, mode: 'msg91' };
+  }
+
+  console.log(`[SMS:${provider}] Missing provider fields; fallback log for ${mobile} | OTP: ${otp}`);
+  return { delivered: true, mode: 'console' };
 }
 
 export async function createNotification({

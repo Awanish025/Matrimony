@@ -2,6 +2,7 @@ import { io } from 'socket.io-client';
 import { TOKEN_STORAGE_KEY } from './api.js';
 
 let socketInstance = null;
+const SOCKET_ORIGIN = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '') || '/';
 
 export function connectSocket() {
   const token = localStorage.getItem(TOKEN_STORAGE_KEY);
@@ -15,7 +16,7 @@ export function connectSocket() {
     socketInstance.disconnect();
   }
 
-  socketInstance = io('/', {
+  socketInstance = io(SOCKET_ORIGIN, {
     auth: { token },
     transports: ['websocket', 'polling'],
   });

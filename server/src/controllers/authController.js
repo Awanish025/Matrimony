@@ -189,6 +189,14 @@ export async function register(req, res, next) {
     ]);
 
     const token = signAccessToken(user);
+    const isSmsConsoleMode = (env.smsProvider || 'console') === 'console' || !env.smsApiKey;
+    const devOtpPreview =
+      env.nodeEnv !== 'production'
+        ? {
+            ...(!env.smtpHost ? { emailOtp } : {}),
+            ...(isSmsConsoleMode ? { mobileOtp } : {}),
+          }
+        : null;
 
     return res.status(201).json({
       success: true,
@@ -197,9 +205,7 @@ export async function register(req, res, next) {
         token,
         user: sanitizeUser(user),
         profile,
-        ...(env.nodeEnv !== 'production' && !env.smtpHost
-          ? { devOtpPreview: { emailOtp, mobileOtp } }
-          : {}),
+        ...(devOtpPreview && Object.keys(devOtpPreview).length > 0 ? { devOtpPreview } : {}),
       },
     });
   } catch (err) {
@@ -312,10 +318,18 @@ export async function sendOtp(req, res, next) {
       await sendSmsOtp({ mobile: req.user.mobile, otp });
     }
 
+    const isSmsConsoleMode = (env.smsProvider || 'console') === 'console' || !env.smsApiKey;
+    const showDevPreview =
+      env.nodeEnv !== 'production' &&
+      (channel === 'email' ? !env.smtpHost : isSmsConsoleMode);
+
     return res.status(200).json({
       success: true,
-      message: `OTP sent to your registered ${channel}.`,
-      ...(env.nodeEnv !== 'production' && !env.smtpHost ? { devOtpPreview: otp } : {}),
+      message:
+        channel === 'mobile' && isSmsConsoleMode
+          ? 'Mobile OTP generated in dev mode (no live SMS gateway configured).'
+          : `OTP sent to your registered ${channel}.`,
+      ...(showDevPreview ? { devOtpPreview: otp } : {}),
     });
   } catch (err) {
     return next(err);

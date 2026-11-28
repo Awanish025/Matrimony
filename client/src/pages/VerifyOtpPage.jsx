@@ -68,11 +68,15 @@ export function VerifyOtpPage() {
             Verified members earn higher trust across Patel families. Enter the 6-digit codes sent to your contacts.
           </p>
 
-          {devPreview && (
+          {devPreview && (devPreview.emailOtp || devPreview.mobileOtp) && (
             <div className="mt-5 rounded-xl border border-gold-300 bg-gold-50 p-4 text-xs text-maroon-900">
               <strong>Development OTP Preview:</strong>{' '}
               {devPreview.emailOtp && <span className="mr-4">Email OTP: {devPreview.emailOtp}</span>}
-              {devPreview.mobileOtp && <span>Mobile OTP: {devPreview.mobileOtp}</span>}
+              {devPreview.mobileOtp && (
+                <span>
+                  Mobile OTP: <strong>{devPreview.mobileOtp}</strong> (SMS gateway is in dev console mode)
+                </span>
+              )}
             </div>
           )}
 

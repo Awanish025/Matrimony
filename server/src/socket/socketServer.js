@@ -6,9 +6,14 @@ import { Block } from '../models/Block.js';
 import { verifyAccessToken } from '../utils/security.js';
 
 export function setupSocketServer(httpServer) {
+  const allowedOrigins = env.clientUrl
+    .split(',')
+    .map((s) => s.trim().replace(/\/$/, ''))
+    .filter(Boolean);
+
   const io = new Server(httpServer, {
     cors: {
-      origin: env.clientUrl,
+      origin: allowedOrigins,
       credentials: true,
     },
   });

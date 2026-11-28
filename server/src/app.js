@@ -1,3 +1,4 @@
+
 import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
@@ -10,6 +11,12 @@ import { UPLOADS_DIR } from './services/uploadService.js';
 import { errorHandler, notFoundHandler } from './middleware/errorMiddleware.js';
 
 const app = express();
+app.set('trust proxy', 1);
+
+const allowedOrigins = env.clientUrl
+  .split(',')
+  .map((s) => s.trim().replace(/\/$/, ''))
+  .filter(Boolean);
 
 app.use(
   helmet({
@@ -19,7 +26,12 @@ app.use(
 
 app.use(
   cors({
-    origin: env.clientUrl,
+    origin: (origin, cb) => {
+      if (!origin || allowedOrigins.includes(origin.replace(/\/$/, ''))) {
+        return cb(null, true);
+      }
+      return cb(new Error('Not allowed by CORS'));
+    },
     credentials: true,
   })
 );
