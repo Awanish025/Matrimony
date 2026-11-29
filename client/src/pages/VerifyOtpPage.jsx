@@ -18,8 +18,10 @@ export function VerifyOtpPage() {
   const [emailOtp, setEmailOtp] = useState('');
   const [mobileOtp, setMobileOtp] = useState('');
   const [busyChannel, setBusyChannel] = useState('');
+  const [error, setError] = useState('');
 
   const handleSend = async (channel) => {
+    setError('');
     setBusyChannel(`send-${channel}`);
     try {
       const res = await sendOtpCode(channel);
@@ -33,6 +35,7 @@ export function VerifyOtpPage() {
         }));
       }
     } catch (err) {
+      setError(err.message);
       toast.error(err.message);
     } finally {
       setBusyChannel('');
@@ -41,6 +44,7 @@ export function VerifyOtpPage() {
 
   const handleVerify = async (e, channel) => {
     e.preventDefault();
+    setError('');
     const otp = channel === 'email' ? emailOtp : mobileOtp;
     setBusyChannel(`verify-${channel}`);
     try {
@@ -48,6 +52,7 @@ export function VerifyOtpPage() {
       dispatch(setAuthUser(data.user));
       toast.success(`${channel === 'email' ? 'Email' : 'Mobile'} verified successfully!`);
     } catch (err) {
+      setError(err.message);
       toast.error(err.message);
     } finally {
       setBusyChannel('');
@@ -67,6 +72,12 @@ export function VerifyOtpPage() {
           <p className="mt-1.5 text-sm text-stone-600">
             Verified members earn higher trust across Patel families. Enter the 6-digit codes sent to your contacts.
           </p>
+
+          {error && (
+            <div className="mt-5 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+              {error}
+            </div>
+          )}
 
           {devPreview && (devPreview.emailOtp || devPreview.mobileOtp) && (
             <div className="mt-5 rounded-xl border border-gold-300 bg-gold-50 p-4 text-xs text-maroon-900">

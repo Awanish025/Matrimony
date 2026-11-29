@@ -21,7 +21,7 @@ export const env = {
   smtpPort: Number(process.env.SMTP_PORT || process.env.MAIL_PORT) || 587,
   smtpUser: process.env.SMTP_USER || process.env.MAIL_USER || '',
   smtpPass: process.env.SMTP_PASS || process.env.MAIL_PASS || '',
-  smtpFrom: process.env.SMTP_FROM || process.env.MAIL_FROM || 'Patel Matrimony <no-reply@patelmatrimony.in>',
+  smtpFrom: process.env.EMAIL_FROM || process.env.SMTP_FROM || process.env.MAIL_FROM || 'Patel Matrimony <no-reply@patelmatrimony.in>',
   resendApiKey: process.env.RESEND_API_KEY || '',
   brevoApiKey: process.env.BREVO_API_KEY || '',
   smsProvider: process.env.SMS_PROVIDER || 'console',

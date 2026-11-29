@@ -377,15 +377,16 @@ export async function sendOtp(req, res, next) {
         await sendSmsOtp({ mobile: req.user.mobile, otp });
       }
     } catch (deliveryErr) {
-      console.error(`[SendOTP:${channel}] Delivery failed:`, deliveryErr?.message || deliveryErr);
-      return next(
-        new ApiError(
-          502,
-          channel === 'email'
-            ? 'Unable to deliver email OTP right now (SMTP connection failed or timed out). Please try again shortly.'
-            : 'Unable to deliver SMS OTP right now. Please try again shortly.'
-        )
-      );
+      const reason = deliveryErr?.message || 'Unknown delivery error';
+      console.error(`[SendOTP:${channel}] Delivery failed:`, reason);
+      let clientMsg = 'Unable to deliver SMS OTP right now. Please try again shortly.';
+      if (channel === 'email') {
+        clientMsg =
+          env.resendApiKey || env.brevoApiKey
+            ? `Email delivery failed: ${reason}`
+            : 'SMTP connection failed or timed out. If hosted on Render Free Tier, outbound SMTP ports are blocked — configure BREVO_API_KEY or RESEND_API_KEY with a verified EMAIL_FROM/SMTP_FROM sender.';
+      }
+      return next(new ApiError(502, clientMsg));
     }
 
     const hasEmailProvider = Boolean(env.resendApiKey || env.brevoApiKey || env.smtpHost);
