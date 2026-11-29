@@ -24,7 +24,64 @@ function getTransporter() {
   return mailTransporter;
 }
 
+function parseFromAddress(rawFrom) {
+  const match = String(rawFrom || '').match(/^(.*?)\s*<([^>]+)>$/);
+  if (match) {
+    return { name: match[1].trim() || 'Patel Matrimony', email: match[2].trim() };
+  }
+  return { name: 'Patel Matrimony', email: String(rawFrom || 'no-reply@patelmatrimony.in').trim() };
+}
+
 export async function sendEmail({ to, subject, text, html }) {
+  const htmlBody = html || `<p>${text}</p>`;
+
+  if (env.resendApiKey) {
+    const resp = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      signal: AbortSignal.timeout(8000),
+      headers: {
+        Authorization: `Bearer ${env.resendApiKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        from: env.smtpFrom,
+        to: [to],
+        subject,
+        text,
+        html: htmlBody,
+      }),
+    });
+    if (!resp.ok) {
+      const errText = await resp.text().catch(() => '');
+      throw new Error(`Resend email failed (${resp.status})${errText ? `: ${errText}` : ''}`);
+    }
+    return { delivered: true, mode: 'resend' };
+  }
+
+  if (env.brevoApiKey) {
+    const resp = await fetch('https://api.brevo.com/v3/smtp/email', {
+      method: 'POST',
+      signal: AbortSignal.timeout(8000),
+      headers: {
+        'api-key': env.brevoApiKey,
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+      body: JSON.stringify({
+        sender: parseFromAddress(env.smtpFrom),
+        to: [{ email: to }],
+        subject,
+        textContent: text,
+        htmlContent: htmlBody,
+      }),
+    });
+    if (!resp.ok) {
+      const errText = await resp.text().catch(() => '');
+      throw new Error(`Brevo email failed (${resp.status})${errText ? `: ${errText}` : ''}`);
+    }
+    return { delivered: true, mode: 'brevo' };
+  }
+
   const transporter = getTransporter();
   if (!transporter) {
     if (env.nodeEnv !== 'test') {
@@ -38,7 +95,7 @@ export async function sendEmail({ to, subject, text, html }) {
     to,
     subject,
     text,
-    html: html || `<p>${text}</p>`,
+    html: htmlBody,
   });
   return { delivered: true, mode: 'smtp' };
 }

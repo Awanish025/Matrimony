@@ -144,9 +144,10 @@ async function createInitialProfile(userId, data, age) {
 
 function getDevOtpPreview(emailOtp, mobileOtp) {
   if (env.nodeEnv === 'production') return null;
+  const hasEmailProvider = Boolean(env.resendApiKey || env.brevoApiKey || env.smtpHost);
   const isSmsConsoleMode = (env.smsProvider || 'console') === 'console' || !env.smsApiKey;
   const preview = {
-    ...(!env.smtpHost ? { emailOtp } : {}),
+    ...(!hasEmailProvider ? { emailOtp } : {}),
     ...(isSmsConsoleMode ? { mobileOtp } : {}),
   };
   return Object.keys(preview).length > 0 ? preview : null;
@@ -365,20 +366,33 @@ export async function sendOtp(req, res, next) {
 
     await User.findByIdAndUpdate(req.user._id, update);
 
-    if (channel === 'email') {
-      await sendEmail({
-        to: req.user.email,
-        subject: 'Patel Matrimony - Verification Code',
-        text: `Your Patel Matrimony verification code is ${otp}. It expires in 10 minutes.`,
-      });
-    } else {
-      await sendSmsOtp({ mobile: req.user.mobile, otp });
+    try {
+      if (channel === 'email') {
+        await sendEmail({
+          to: req.user.email,
+          subject: 'Patel Matrimony - Verification Code',
+          text: `Your Patel Matrimony verification code is ${otp}. It expires in 10 minutes.`,
+        });
+      } else {
+        await sendSmsOtp({ mobile: req.user.mobile, otp });
+      }
+    } catch (deliveryErr) {
+      console.error(`[SendOTP:${channel}] Delivery failed:`, deliveryErr?.message || deliveryErr);
+      return next(
+        new ApiError(
+          502,
+          channel === 'email'
+            ? 'Unable to deliver email OTP right now (SMTP connection failed or timed out). Please try again shortly.'
+            : 'Unable to deliver SMS OTP right now. Please try again shortly.'
+        )
+      );
     }
 
+    const hasEmailProvider = Boolean(env.resendApiKey || env.brevoApiKey || env.smtpHost);
     const isSmsConsoleMode = (env.smsProvider || 'console') === 'console' || !env.smsApiKey;
     const showDevPreview =
       env.nodeEnv !== 'production' &&
-      (channel === 'email' ? !env.smtpHost : isSmsConsoleMode);
+      (channel === 'email' ? !hasEmailProvider : isSmsConsoleMode);
 
     return res.status(200).json({
       success: true,
@@ -475,7 +489,8 @@ export async function forgotPassword(req, res, next) {
         console.warn('[ForgotPassword Email Warning]', mailErr?.message || mailErr);
       });
 
-      if (env.nodeEnv !== 'production' && !env.smtpHost) {
+      const hasEmailProvider = Boolean(env.resendApiKey || env.brevoApiKey || env.smtpHost);
+      if (env.nodeEnv !== 'production' && !hasEmailProvider) {
         devResetToken = token;
       }
     }
