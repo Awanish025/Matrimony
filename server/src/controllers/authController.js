@@ -143,11 +143,10 @@ async function createInitialProfile(userId, data, age) {
 }
 
 function getDevOtpPreview(emailOtp, mobileOtp) {
-  if (env.nodeEnv === 'production') return null;
   const hasEmailProvider = Boolean(env.resendApiKey || env.brevoApiKey || env.smtpHost);
-  const isSmsConsoleMode = (env.smsProvider || 'console') === 'console' || !env.smsApiKey;
+  const isSmsConsoleMode = (env.smsProvider || 'console').toLowerCase() === 'console' || !env.smsApiKey;
   const preview = {
-    ...(!hasEmailProvider ? { emailOtp } : {}),
+    ...(env.nodeEnv !== 'production' && !hasEmailProvider ? { emailOtp } : {}),
     ...(isSmsConsoleMode ? { mobileOtp } : {}),
   };
   return Object.keys(preview).length > 0 ? preview : null;
@@ -390,10 +389,11 @@ export async function sendOtp(req, res, next) {
     }
 
     const hasEmailProvider = Boolean(env.resendApiKey || env.brevoApiKey || env.smtpHost);
-    const isSmsConsoleMode = (env.smsProvider || 'console') === 'console' || !env.smsApiKey;
+    const isSmsConsoleMode = (env.smsProvider || 'console').toLowerCase() === 'console' || !env.smsApiKey;
     const showDevPreview =
-      env.nodeEnv !== 'production' &&
-      (channel === 'email' ? !hasEmailProvider : isSmsConsoleMode);
+      channel === 'email'
+        ? env.nodeEnv !== 'production' && !hasEmailProvider
+        : isSmsConsoleMode;
 
     return res.status(200).json({
       success: true,
