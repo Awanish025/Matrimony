@@ -2,6 +2,7 @@ import React, { useEffect } from 'react';
 import { Routes, Route, useLocation } from 'react-router-dom';
 import { useDispatch, useSelector } from 'react-redux';
 import toast from 'react-hot-toast';
+import { Analytics } from '@vercel/analytics/react';
 import {
   clearSessionState,
   hydrateAuth,
@@ -75,6 +76,7 @@ export default function App() {
 
   return (
     <MainLayout>
+      <Analytics />
       <ScrollToTop />
       <Routes>
         <Route path="/" element={<HomePage />} />
