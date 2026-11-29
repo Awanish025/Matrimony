@@ -107,6 +107,70 @@ async function generateUniqueProfileCode() {
   return `PM-${Date.now().toString().slice(-6)}`;
 }
 
+async function createInitialProfile(userId, data, age) {
+  const defaultPhoto = data.gender === 'Male' ? '/images/groom-1.jpg' : '/images/bride-1.jpg';
+  const profileCode = await generateUniqueProfileCode();
+  const initialProfileData = {
+    userId,
+    profileCode,
+    profileCreatedBy: data.accountType,
+    displayName: data.fullName,
+    gender: data.gender,
+    dateOfBirth: new Date(data.dateOfBirth),
+    age,
+    height: data.gender === 'Male' ? "5' 9\"" : "5' 4\"",
+    heightInches: data.gender === 'Male' ? 69 : 64,
+    maritalStatus: 'Never Married',
+    primaryPhoto: defaultPhoto,
+    photos: [defaultPhoto],
+    subCommunity: 'Patel',
+    nativePlace: 'Gujarat',
+    motherTongue: 'Gujarati',
+    religion: 'Hindu',
+    highestEducation: 'Graduate',
+    educationCategory: 'Engineering & Tech',
+    occupation: 'Professional',
+    city: 'Ahmedabad',
+    state: 'Gujarat',
+  };
+  const completion = calculateProfileCompletion(initialProfileData);
+
+  return Profile.create({
+    ...initialProfileData,
+    completedSteps: completion.completedSteps,
+    completionPercentage: completion.percentage,
+  });
+}
+
+function getDevOtpPreview(emailOtp, mobileOtp) {
+  if (env.nodeEnv === 'production') return null;
+  const isSmsConsoleMode = (env.smsProvider || 'console') === 'console' || !env.smsApiKey;
+  const preview = {
+    ...(!env.smtpHost ? { emailOtp } : {}),
+    ...(isSmsConsoleMode ? { mobileOtp } : {}),
+  };
+  return Object.keys(preview).length > 0 ? preview : null;
+}
+
+function dispatchRegistrationOtps(user, emailOtp, mobileOtp) {
+  // Dispatch in the background so slow/unreachable SMTP or SMS gateways never
+  // block the registration response after the user record has been created.
+  Promise.allSettled([
+    sendEmail({
+      to: user.email,
+      subject: 'Patel Matrimony - Email Verification OTP',
+      text: `Namaste ${user.fullName}, your email verification OTP is ${emailOtp}. Valid for 10 minutes.`,
+    }),
+    sendSmsOtp({ mobile: user.mobile, otp: mobileOtp }),
+  ]).then((results) => {
+    for (const result of results) {
+      if (result.status === 'rejected') {
+        console.warn('[Register OTP Delivery Warning]', result.reason?.message || result.reason);
+      }
+    }
+  });
+}
+
 export async function register(req, res, next) {
   try {
     if (!ensureDb(next)) return;
@@ -117,16 +181,50 @@ export async function register(req, res, next) {
       return next(new ApiError(400, 'Candidate must be between 18 and 75 years old to register.'));
     }
 
-    const existing = await User.findOne({ email: data.email });
-    if (existing) {
-      return next(new ApiError(409, 'An account with this email address already exists.'));
-    }
-
-    const passwordHash = await hashPassword(data.password);
     const emailOtp = generateOtp();
     const mobileOtp = generateOtp();
     const otpExpiry = new Date(Date.now() + 10 * 60 * 1000);
+    const devOtpPreview = getDevOtpPreview(emailOtp, mobileOtp);
 
+    const existing = await User.findOne({ email: data.email }).select('+passwordHash');
+    if (existing) {
+      const canResumeUnverified =
+        existing.accountStatus === 'active' &&
+        !existing.isEmailVerified &&
+        !existing.isMobileVerified &&
+        (await comparePassword(data.password, existing.passwordHash));
+
+      if (!canResumeUnverified) {
+        return next(new ApiError(409, 'An account with this email address already exists.'));
+      }
+
+      existing.emailOtpHash = sha256(emailOtp);
+      existing.emailOtpExpiresAt = otpExpiry;
+      existing.mobileOtpHash = sha256(mobileOtp);
+      existing.mobileOtpExpiresAt = otpExpiry;
+      existing.otpAttempts = 0;
+      await existing.save();
+
+      const profile =
+        (await Profile.findOne({ userId: existing._id })) ||
+        (await createInitialProfile(existing._id, data, age));
+
+      dispatchRegistrationOtps(existing, emailOtp, mobileOtp);
+
+      const token = signAccessToken(existing);
+      return res.status(200).json({
+        success: true,
+        message: 'Account found! Please verify your email/mobile OTP and complete your profile.',
+        data: {
+          token,
+          user: sanitizeUser(existing),
+          profile,
+          ...(devOtpPreview ? { devOtpPreview } : {}),
+        },
+      });
+    }
+
+    const passwordHash = await hashPassword(data.password);
     const user = await User.create({
       fullName: data.fullName,
       email: data.email,
@@ -146,58 +244,17 @@ export async function register(req, res, next) {
       otpAttempts: 0,
     });
 
-    const defaultPhoto = data.gender === 'Male' ? '/images/groom-1.jpg' : '/images/bride-1.jpg';
-    const profileCode = await generateUniqueProfileCode();
-    const initialProfileData = {
-      userId: user._id,
-      profileCode,
-      profileCreatedBy: data.accountType,
-      displayName: data.fullName,
-      gender: data.gender,
-      dateOfBirth: new Date(data.dateOfBirth),
-      age,
-      height: data.gender === 'Male' ? "5' 9\"" : "5' 4\"",
-      heightInches: data.gender === 'Male' ? 69 : 64,
-      maritalStatus: 'Never Married',
-      primaryPhoto: defaultPhoto,
-      photos: [defaultPhoto],
-      subCommunity: 'Patel',
-      nativePlace: 'Gujarat',
-      motherTongue: 'Gujarati',
-      religion: 'Hindu',
-      highestEducation: 'Graduate',
-      educationCategory: 'Engineering & Tech',
-      occupation: 'Professional',
-      city: 'Ahmedabad',
-      state: 'Gujarat',
-    };
-    const completion = calculateProfileCompletion(initialProfileData);
+    let profile;
+    try {
+      profile = await createInitialProfile(user._id, data, age);
+    } catch (profileErr) {
+      await User.findByIdAndDelete(user._id).catch(() => {});
+      throw profileErr;
+    }
 
-    const profile = await Profile.create({
-      ...initialProfileData,
-      completedSteps: completion.completedSteps,
-      completionPercentage: completion.percentage,
-    });
-
-    await Promise.all([
-      sendEmail({
-        to: user.email,
-        subject: 'Patel Matrimony - Email Verification OTP',
-        text: `Namaste ${user.fullName}, your email verification OTP is ${emailOtp}. Valid for 10 minutes.`,
-      }),
-      sendSmsOtp({ mobile: user.mobile, otp: mobileOtp }),
-    ]);
+    dispatchRegistrationOtps(user, emailOtp, mobileOtp);
 
     const token = signAccessToken(user);
-    const isSmsConsoleMode = (env.smsProvider || 'console') === 'console' || !env.smsApiKey;
-    const devOtpPreview =
-      env.nodeEnv !== 'production'
-        ? {
-            ...(!env.smtpHost ? { emailOtp } : {}),
-            ...(isSmsConsoleMode ? { mobileOtp } : {}),
-          }
-        : null;
-
     return res.status(201).json({
       success: true,
       message: 'Account created! Please verify your email/mobile OTP and complete your profile.',
@@ -205,7 +262,7 @@ export async function register(req, res, next) {
         token,
         user: sanitizeUser(user),
         profile,
-        ...(devOtpPreview && Object.keys(devOtpPreview).length > 0 ? { devOtpPreview } : {}),
+        ...(devOtpPreview ? { devOtpPreview } : {}),
       },
     });
   } catch (err) {
@@ -384,6 +441,18 @@ export async function verifyOtp(req, res, next) {
   }
 }
 
+function resolveClientBaseUrl(req) {
+  const configuredOrigins = env.clientUrl
+    .split(',')
+    .map((s) => s.trim().replace(/\/$/, ''))
+    .filter(Boolean);
+  const requestOrigin = req.get?.('origin')?.trim().replace(/\/$/, '');
+  if (requestOrigin && configuredOrigins.includes(requestOrigin)) {
+    return requestOrigin;
+  }
+  return configuredOrigins[0] || 'http://localhost:5173';
+}
+
 export async function forgotPassword(req, res, next) {
   try {
     if (!ensureDb(next)) return;
@@ -397,11 +466,13 @@ export async function forgotPassword(req, res, next) {
       user.resetPasswordExpiresAt = new Date(Date.now() + 15 * 60 * 1000);
       await user.save();
 
-      const resetLink = `${env.clientUrl}/reset-password?email=${encodeURIComponent(email)}&token=${token}`;
-      await sendEmail({
+      const resetLink = `${resolveClientBaseUrl(req)}/reset-password?email=${encodeURIComponent(email)}&token=${token}`;
+      sendEmail({
         to: user.email,
         subject: 'Patel Matrimony - Password Reset Request',
         text: `Use this link to reset your password (valid 15 minutes): ${resetLink}`,
+      }).catch((mailErr) => {
+        console.warn('[ForgotPassword Email Warning]', mailErr?.message || mailErr);
       });
 
       if (env.nodeEnv !== 'production' && !env.smtpHost) {

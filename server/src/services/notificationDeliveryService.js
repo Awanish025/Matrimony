@@ -12,6 +12,9 @@ function getTransporter() {
       host: env.smtpHost,
       port: env.smtpPort,
       secure: env.smtpPort === 465,
+      connectionTimeout: 8000,
+      greetingTimeout: 8000,
+      socketTimeout: 10000,
       auth: {
         user: env.smtpUser,
         pass: env.smtpPass,
@@ -54,6 +57,7 @@ export async function sendSmsOtp({ mobile, otp }) {
     const cleanNumber = String(mobile).replace(/\D/g, '').slice(-10);
     const resp = await fetch('https://www.fast2sms.com/dev/bulkV2', {
       method: 'POST',
+      signal: AbortSignal.timeout(8000),
       headers: {
         authorization: env.smsApiKey,
         'Content-Type': 'application/json',
@@ -81,6 +85,7 @@ export async function sendSmsOtp({ mobile, otp }) {
       `https://api.twilio.com/2010-04-01/Accounts/${env.smsAccountSid}/Messages.json`,
       {
         method: 'POST',
+        signal: AbortSignal.timeout(8000),
         headers: {
           Authorization: `Basic ${authHeader}`,
           'Content-Type': 'application/x-www-form-urlencoded',
@@ -98,6 +103,7 @@ export async function sendSmsOtp({ mobile, otp }) {
     const cleanNumber = String(mobile).replace(/\D/g, '');
     const resp = await fetch('https://control.msg91.com/api/v5/otp', {
       method: 'POST',
+      signal: AbortSignal.timeout(8000),
       headers: {
         authkey: env.smsApiKey,
         'Content-Type': 'application/json',

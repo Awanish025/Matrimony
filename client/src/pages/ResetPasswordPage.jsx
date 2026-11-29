@@ -14,15 +14,19 @@ export function ResetPasswordPage() {
   const [token, setToken] = useState(searchParams.get('token') || '');
   const [newPassword, setNewPassword] = useState('');
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (loading) return;
+    setError('');
     setLoading(true);
     try {
       const res = await confirmPasswordReset({ email, token, newPassword });
       toast.success(res.message);
       navigate('/login', { replace: true });
     } catch (err) {
+      setError(err.message);
       toast.error(err.message);
     } finally {
       setLoading(false);
@@ -37,6 +41,12 @@ export function ResetPasswordPage() {
           <p className="mt-2 text-sm text-stone-600">
             Choose a strong password with at least 8 characters including letters and numbers.
           </p>
+
+          {error && (
+            <div className="mt-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+              {error}
+            </div>
+          )}
 
           <form onSubmit={handleSubmit} className="mt-6 space-y-4">
             <Input

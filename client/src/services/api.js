@@ -5,7 +5,7 @@ const API_ORIGIN = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '');
 
 export const api = axios.create({
   baseURL: API_ORIGIN ? `${API_ORIGIN}/api/v1` : '/api/v1',
-  timeout: 15000,
+  timeout: 60000,
   headers: {
     'Content-Type': 'application/json',
   },
@@ -30,9 +30,13 @@ api.interceptors.response.use(
         window.dispatchEvent(new CustomEvent('pm:unauthorized'));
       }
     }
+    const isTimeout =
+      error?.code === 'ECONNABORTED' || /timeout/i.test(error?.message || '');
     const message =
       error?.response?.data?.message ||
-      error?.message ||
+      (isTimeout
+        ? 'The server took too long to respond (it may be waking up). Please try again in a moment.'
+        : error?.message) ||
       'Unable to connect to Patel Matrimony servers.';
     return Promise.reject(new Error(message));
   }

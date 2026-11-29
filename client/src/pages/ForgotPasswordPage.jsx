@@ -11,9 +11,12 @@ export function ForgotPasswordPage() {
   const [loading, setLoading] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [devResetToken, setDevResetToken] = useState('');
+  const [error, setError] = useState('');
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (loading) return;
+    setError('');
     setLoading(true);
     try {
       const res = await requestPasswordReset(email);
@@ -21,6 +24,7 @@ export function ForgotPasswordPage() {
       if (res.devResetToken) setDevResetToken(res.devResetToken);
       toast.success('Password reset instructions sent if the account exists.');
     } catch (err) {
+      setError(err.message);
       toast.error(err.message);
     } finally {
       setLoading(false);
@@ -35,6 +39,12 @@ export function ForgotPasswordPage() {
           <p className="mt-2 text-sm text-stone-600">
             Enter your registered email address and we will send a secure password reset link.
           </p>
+
+          {error && (
+            <div className="mt-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+              {error}
+            </div>
+          )}
 
           {submitted ? (
             <div className="mt-6 space-y-4">

@@ -36,6 +36,7 @@ export function RegisterPage() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (loading) return;
     setError('');
     try {
       const result = await dispatch(registerUser(form)).unwrap();
@@ -72,7 +73,16 @@ export function RegisterPage() {
 
           {error && (
             <div className="mt-5 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
-              {error}
+              <span>{error}</span>
+              {error.toLowerCase().includes('already exists') && (
+                <>
+                  {' '}
+                  <Link to="/login" className="font-semibold text-maroon-800 underline">
+                    Sign in instead
+                  </Link>
+                  .
+                </>
+              )}
             </div>
           )}
 
